@@ -549,6 +549,15 @@ function nameMembers(list) {
   const firsts = {}; list.forEach(p => firsts[p.first] = (firsts[p.first] || 0) + 1);
   return list.map(p => ({ id: p.id, person: p, name: firsts[p.first] > 1 && p.last ? `${p.first} ${p.last[0]}.` : p.first, R: computeFor(p) }));
 }
+async function sharedGroupPage(sid) {
+  app.innerHTML = '<div class="loading"><p class="serif muted">Opening the group reading…</p></div>';
+  let d = null; try { d = await S.sharedGroup(sid); } catch {}
+  const list = d ? (d.members || []).map((m, i) => ({ ...m, id: 'm' + i, time: m.time || null })) : [];
+  if (list.length < 2) { app.innerHTML = `<section class="screen q">${bowl}<h2>This link isn’t active.</h2><p class="muted">It may have been turned off. You can still get your own reading.</p><button class="btn" id="b">Start my reading</button></section>`; $('#b').onclick = () => go(''); return; }
+  const members = nameMembers(list);
+  gview = { members, ids: list.map(p => p.id), saved: null, shared: { name: d.name }, tab: members.length === 2 ? 'overview' : 'group', pair: members.length === 2 ? GR.pair(members[0], members[1]) : null, G: members.length > 2 ? GR.group(members) : null };
+  paintGroup(true);
+}
 async function groupPage(kind, gid) {
   if (!(await needStaff())) return;
   app.innerHTML = '<div class="loading"><p class="serif muted">Reading the group…</p></div>';
@@ -571,13 +580,20 @@ function paintGroup(first) {
   const tabs = inPair ? [['overview', 'Overview'], ['click', 'Click'], ['clash', 'Clash'], ['design', 'Design']] : [['group', 'The group'], ['pairs', 'Pairs']];
   app.innerHTML = `<div class="top"><button class="back" id="gb" aria-label="Back">←</button><div class="dots"></div><span class="small muted toplabel">Group reading</span></div>
     <section class="screen" ${first ? '' : 'style="animation:none"'}><div class="hero"><h1>${esc(title)}</h1>
-    <p class="muted small">${inPair && V.members.length > 2 ? `A pair within ${esc(fmtNames(names))}` : V.saved ? `Saved group: ${esc(V.saved.name)}` : `${V.members.length} people`}</p></div>
+    <p class="muted small">${inPair && V.members.length > 2 ? `A pair within ${esc(fmtNames(names))}` : V.shared ? esc(V.shared.name) : V.saved ? `Saved group: ${esc(V.saved.name)}` : `${V.members.length} people`}</p></div>
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-gt="${k}" aria-selected="${V.tab === k}">${l}</button>`).join('')}</div>
     <div id="gpane">${inPair ? PAIR_PANES[V.tab](P) : GROUP_PANES[V.tab](V.G)}</div>
-    ${V.members.length > 2 && inPair ? '' : `<div class="card staff" id="gsave">${V.saved ? `<p class="small muted" style="margin:0">Saved as “${esc(V.saved.name)}”.</p><div class="srow"><button class="linkish" id="dg">Delete this group</button></div>` :
-      `<label class="lab" for="gname" style="margin-top:0">Save this group to reopen later</label><div class="sharelink"><input class="field" id="gname" placeholder="e.g. Sunday circle" maxlength="60"><button class="btn" id="gs">Save</button></div>`}</div>`}
+    ${V.shared ? `<div class="row"><button class="btn wide" id="own">Get your own reading</button></div>` : V.members.length > 2 && inPair ? '' : `<div class="card staff" id="gsave">${V.saved ? `<p class="small muted" style="margin:0">Saved as “${esc(V.saved.name)}”.</p><div class="srow"><button class="btn ghost" id="gsh">Share group reading</button><button class="linkish" id="dg">Delete this group</button></div><div id="gshout"></div>` :
+      `<label class="lab" for="gname" style="margin-top:0">Save this group to reopen or share it</label><div class="sharelink"><input class="field" id="gname" placeholder="e.g. Sunday circle" maxlength="60"><button class="btn" id="gs">Save</button></div>`}</div>`}
     <p class="foot">Cross-chart aspects use wider orbs for the Sun and Moon (7°) than other planets (5°). Harmony and friction are relative, not a verdict: friction is often where attraction and growth live.</p></section>`;
-  $('#gb').onclick = () => { if (inPair && V.members.length > 2) { V.pair = null; V.tab = 'pairs'; paintGroup(); } else go('#felicia'); window.scrollTo(0, 0); };
+  $('#gb').onclick = () => { if (inPair && V.members.length > 2) { V.pair = null; V.tab = 'pairs'; paintGroup(); } else go(V.shared ? '' : '#felicia'); window.scrollTo(0, 0); };
+  const own = $('#own'); if (own) own.onclick = () => go('');
+  const gsh = $('#gsh'); if (gsh) gsh.onclick = async () => {
+    try { const sid = await S.shareGroup(V.saved.id), url = `${location.origin}${location.pathname}#sg-${sid}`;
+      $('#gshout').innerHTML = `<p class="small muted">Anyone with this link can see this group reading, including each person’s birth details.</p><div class="sharelink"><input class="field" readonly value="${esc(url)}" aria-label="Share link"><button class="btn" id="gcp">Copy</button></div><button class="linkish" id="gun">Turn off this link</button>`;
+      $('#gcp').onclick = () => copy(url);
+      $('#gun').onclick = async () => { try { await S.unshareGroup(V.saved.id); $('#gshout').innerHTML = '<p class="small muted">Link turned off.</p>'; } catch (e) { toast(e.message); } };
+    } catch (e) { toast(`Couldn’t share: ${e.message}`); } };
   app.querySelectorAll('[data-gt]').forEach(b => b.onclick = () => { V.tab = b.dataset.gt; paintGroup(); });
   app.querySelectorAll('[data-pair]').forEach(b => b.onclick = () => { const [i, j] = b.dataset.pair.split('-').map(Number); V.pair = GR.pair(V.members[i], V.members[j]); V.tab = 'overview'; paintGroup(); window.scrollTo(0, 0); });
   const gs = $('#gs'); if (gs) gs.onclick = async () => { const name = $('#gname').value.trim() || fmtNames(names); gs.disabled = true;
@@ -683,6 +699,7 @@ function route() {
   if (h === 'felicia') return dashboard();
   if (h.startsWith('p-')) return personPage(h.slice(2));
   if (h.startsWith('s-')) return sharedPage(h.slice(2));
+  if (h.startsWith('sg-')) return sharedGroupPage(h.slice(3));
   if (h === 'together') return groupPage('adhoc');
   if (h.startsWith('g-')) return groupPage('saved', h.slice(2));
   if (state.forStaff) state = { ...state, step: 0, forStaff: false };

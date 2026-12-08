@@ -57,7 +57,13 @@ window.Store = (() => {
       async shared(sid) { const d = ok(await sb.rpc('get_shared', { p_id: sid })); return d ? { id: 'shared', ...d } : null; },
       async groups() { return ok(await sb.from('groups').select('id,name,created_at,group_members(person_id)').order('created_at', { ascending: false })).map(g => ({ id: g.id, name: g.name, createdAt: g.created_at, ids: (g.group_members || []).map(m => m.person_id) })); },
       async saveGroup(name, ids) { const g = ok(await sb.from('groups').insert({ name }).select('id').single()); ok(await sb.from('group_members').insert(ids.map(person_id => ({ group_id: g.id, person_id })))); return g.id; },
-      async deleteGroup(id) { ok(await sb.from('groups').delete().eq('id', id)); }
+      async deleteGroup(id) { ok(await sb.from('groups').delete().eq('id', id)); },
+      async shareGroup(gid) {
+        const have = ok(await sb.from('group_shares').select('id').eq('group_id', gid).maybeSingle()); if (have) return have.id;
+        return ok(await sb.from('group_shares').insert({ group_id: gid }).select('id').single()).id;
+      },
+      async unshareGroup(gid) { ok(await sb.from('group_shares').delete().eq('group_id', gid)); },
+      async sharedGroup(sid) { return ok(await sb.rpc('get_shared_group', { p_id: sid })) || null; }
     };
   }
 
@@ -82,7 +88,11 @@ window.Store = (() => {
       async unshare(id) { const d = db(); for (const [s, pid] of Object.entries(d.shares)) if (pid === id) delete d.shares[s]; save(d); },
       async groups() { const d = db(), have = new Set(d.people.map(p => p.id)); return d.groups.map(g => ({ ...g, ids: g.ids.filter(i => have.has(i)) })); },
       async saveGroup(name, ids) { const d = db(), id = uuid(); d.groups.unshift({ id, name, ids, createdAt: new Date().toISOString() }); save(d); return id; },
-      async deleteGroup(id) { const d = db(); d.groups = d.groups.filter(g => g.id !== id); save(d); },
+      async deleteGroup(id) { const d = db(); d.groups = d.groups.filter(g => g.id !== id); const gs = d.gshares || {}; for (const [k, v] of Object.entries(gs)) if (v === id) delete gs[k]; d.gshares = gs; save(d); },
+      async shareGroup(gid) { const d = db(), gs = d.gshares || {}, have = Object.keys(gs).find(k => gs[k] === gid); if (have) return have; const k = uuid().replace(/-/g, ''); gs[k] = gid; d.gshares = gs; save(d); return k; },
+      async unshareGroup(gid) { const d = db(), gs = d.gshares || {}; for (const [k, v] of Object.entries(gs)) if (v === gid) delete gs[k]; d.gshares = gs; save(d); },
+      async sharedGroup(sid) { const d = db(), gid = (d.gshares || {})[sid], g = gid && d.groups.find(x => x.id === gid); if (!g) return null;
+        return { name: g.name, members: g.ids.map(i => d.people.find(p => p.id === i)).filter(Boolean).map(p => ({ first: p.first, last: p.last, birthName: p.birthName || null, date: p.date, time: p.time, place: p.place })) }; },
       async shared(sid) { const d = db(), pid = d.shares[sid]; const p = pid && d.people.find(x => x.id === pid); return p ? { id: 'shared', first: p.first, last: p.last, birthName: p.birthName || null, date: p.date, time: p.time, place: p.place } : null; }
     };
   }

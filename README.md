@@ -47,6 +47,7 @@ GitHub Pages at https://maxiesafdie.github.io/felicia-readings/ . `.github/workf
 ## Database updates
 
 If the database was set up before these changes, run each update once in Supabase SQL Editor (all are safe to run again):
+- `supabase/update-4-group-share.sql`: share links for saved group readings (`#sg-<id>`).
 - `supabase/update-3-visitor-edit.sql`: adds the full birth name column and lets visitors edit their own saved reading with the token stored on their phone. It includes update 2.
 
 Staff can edit anyone from the person page (Edit details). Visitors see "Edit" by their birth details and "Edit my details" under the reading.
