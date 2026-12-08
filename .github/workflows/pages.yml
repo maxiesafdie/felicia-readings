@@ -17,6 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Tag script and style links with this commit so phones fetch fresh files after each update.
+      - name: Stamp file versions
+        run: sed -i -E "s/(src|href)=\"([a-z0-9._-]+\.(js|webmanifest))\"/\1=\"\2?v=${GITHUB_SHA::7}\"/g" app/index.html && grep -o 'app.js?v=[a-f0-9]*' app/index.html
       - uses: actions/upload-pages-artifact@v4
         with:
           path: app
