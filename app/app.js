@@ -231,6 +231,11 @@ const Cities = {
 
 /* ---------- reading ---------- */
 let tab = 'chart', selAge = null, ctx = { mode: 'visitor' };
+/* Shrink the three sign names together until the longest (Sagittarius, Capricorn) fits its box. */
+function fitBig3() { const bs = [...app.querySelectorAll('.big3 b')]; let f = 20; bs.forEach(b => { b.style.fontSize = ''; });
+  bs.forEach(b => { b.style.fontSize = f + 'px'; while (b.scrollWidth > b.clientWidth + 1 && f > 12) b.style.fontSize = (--f) + 'px'; }); bs.forEach(b => { b.style.fontSize = f + 'px'; }); }
+window.addEventListener('resize', () => fitBig3());
+function centerYear() { const st = app.querySelector('.years'), sel = st && st.querySelector('[aria-selected=true]'); if (sel) st.scrollLeft = sel.offsetLeft - st.clientWidth / 2 + sel.offsetWidth / 2; }
 function profAt(R, age) {
   const [y, m, d] = R.input.date.split('-').map(Number), sg = R.chart.houses[age % 12];
   return { age, house: (age % 12) + 1, sign: sg.sign, timeLord: sg.ruler, start: new Date(y + age, m - 1, d), end: new Date(y + age + 1, m - 1, d) };
@@ -262,9 +267,10 @@ function showReading(person, c = { mode: 'visitor' }) {
     <p class="foot">Tropical zodiac, whole sign houses, true node. Human Design uses the design moment 88° of solar arc before birth. Positions checked against the Swiss Ephemeris.</p>
   </section>`;
   $('#home').onclick = () => { if (location.hash && location.hash !== backTo) go(backTo); else { state.step = 0; route(); } window.scrollTo(0, 0); };
-  const paint = () => { app.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === tab)); $('#pane').innerHTML = PANES[tab](R); };
+  const paint = () => { app.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === tab)); $('#pane').innerHTML = PANES[tab](R); centerYear(); };
   app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; paint(); });
   window.__paint = paint; paint(); window.scrollTo(0, 0);
+  fitBig3(); if (document.fonts) document.fonts.ready.then(fitBig3);
   if (c.mode === 'staff') staffBox(person);
   if (c.mode === 'visitor') saveBox(person, c);
 }
@@ -272,9 +278,8 @@ function showReading(person, c = { mode: 'visitor' }) {
 function saveBox(person, c) {
   const box = $('#savebox'); if (!box) return;
   const id = c.savedId;
-  const editBtn = `<div class="row"><button class="btn ghost wide" id="edme">Edit my details</button></div>`;
   if (id && S.mineToken(id)) {
-    box.innerHTML = `${editBtn}<div class="note">Saved privately for ${esc(READER)}. <button class="linkish" id="del">Delete my saved details</button><span id="delc"></span></div>`;
+    box.innerHTML = `<div class="note">Saved privately for ${esc(READER)}. <button class="linkish" id="del">Delete my saved details</button><span id="delc"></span></div>`;
     $('#del').onclick = () => {
       $('#delc').innerHTML = ` <span>Delete for good?</span> <button class="linkish" id="dely">Yes, delete</button> <button class="linkish" id="deln">Keep</button>`;
       $('#deln').onclick = () => { $('#delc').innerHTML = ''; };
@@ -285,13 +290,12 @@ function saveBox(person, c) {
     };
   } else if (c.saveErr) box.innerHTML = `<div class="note">This reading couldn’t be saved for ${esc(READER)} (${esc(c.saveErr)}). It’s still on this phone.</div>`;
   else if (c.consent === false) box.innerHTML = `<div class="note">Not saved. This reading lives only on this phone.</div>`;
-  if (!box.querySelector('#edme')) box.insertAdjacentHTML('afterbegin', editBtn);
   const startEdit = () => {
     state = { step: 1, first: person.first, last: person.last || '', birthName: person.birthName || '', sameName: !person.birthName, date: person.date, time: person.time || '', timeKnown: !!person.time,
       place: person.place, forStaff: false, consent: true, dpart: 'day', editMine: { person, c } };
     window.scrollTo(0, 0); render();
   };
-  $('#edme').onclick = startEdit; const et = $('#edtop'); if (et) et.onclick = startEdit;
+  const et = $('#edtop'); if (et) et.onclick = startEdit;
 }
 
 const PANES = {
@@ -342,15 +346,15 @@ const PANES = {
     const cur = R.profection.age, age = selAge === null ? cur : selAge, P = profAt(R, age), lord = R.chart.bodies.find(b => b.name === P.timeLord);
     const isNow = age === cur, [yearTxt, lordTxt] = K.year(R, P);
     const hits = isNow ? R.transits.aspects.filter(a => a.natal === P.timeLord || a.transit === P.timeLord) : [];
-    const ages = Array.from({ length: cur + 2 }, (_, i) => cur + 1 - i);
-    return `<div class="years" role="tablist" aria-label="Choose a year">${ages.map(x => { const q = profAt(R, x); return `<button data-age="${x}" aria-selected="${x === age}"><b>${q.start.getFullYear()}</b><span>${x === cur ? 'Now' : x > cur ? 'Next' : 'Age ' + x}</span></button>`; }).join('')}</div>
-      <div class="card" data-info="year:${age}"><p class="muted small">${isNow ? 'This year · ' : age > cur ? 'Next year · ' : ''}Age ${P.age} · ${fmtDate(P.start)} to ${fmtDate(P.end)}</p>
+    const last = Math.max(100, cur + 12), ages = Array.from({ length: last + 1 }, (_, i) => i);
+    return `<div class="years" role="tablist" aria-label="Choose a year">${ages.map(x => { const q = profAt(R, x); return `<button data-age="${x}" aria-selected="${x === age}"><b>${q.start.getFullYear()}</b><span>${x === cur ? 'Now' : x === cur + 1 ? 'Next' : 'Age ' + x}</span></button>`; }).join('')}</div>
+      <div class="card" data-info="year:${age}"><p class="muted small">${isNow ? 'This year · ' : age === cur + 1 ? 'Next year · ' : ''}Age ${P.age} · ${fmtDate(P.start)} to ${fmtDate(P.end)}</p>
       <h2>A ${ord(P.house)} house year, in ${P.sign}</h2>
       <p>${esc(yearTxt)}</p><p>${esc(lordTxt)}</p>
       <p class="small muted">Time lord: ${g(P.timeLord)} ${P.timeLord}, at ${lord.text} in your ${ord(lord.house)} house${lord.retrograde ? ', retrograde' : ''}.</p></div>
       ${isNow ? `<h3>The time lord right now</h3>${hits.length ? `<ul class="list">${hits.map(a => `<li data-info="transit:${R.transits.aspects.indexOf(a)}">${a.transit === P.timeLord ? `Transiting ${a.transit} ${a.type} your ${a.natal}` : `${a.transit} ${a.type} your natal ${a.natal}`} <span class="muted small">· ${a.orb.toFixed(1)}°</span>${spanLine(a)}</li>`).join('')}</ul>` : '<p class="muted">No close transits to or from the time lord at the moment.</p>'}`
         : `<p class="small muted"><button class="linkish" data-age="${cur}">Back to this year</button></p>`}
-      <h3>The twelve-year cycle</h3><p class="small muted">The same house comes back every 12 years: ages ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => (age % 12) + 12 * k).filter(x => x <= cur + 1).join(', ')}.</p>
+      <h3>The twelve-year cycle</h3><p class="small muted">The same house comes back every 12 years: ages ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => (age % 12) + 12 * k).filter(x => x <= last).join(', ')}.</p>
       <table><tbody>${Array.from({ length: 12 }, (_, i) => { const x = age - age % 12 + i, sg = R.chart.houses[i]; return `<tr data-age="${x}"${x === age ? ' style="background:var(--oat)"' : ''}><td>Age ${x}</td><td>${ord(i + 1)} house</td><td>${sg.sign}</td><td class="n">${sg.ruler}</td></tr>`; }).join('')}</tbody></table>`;
   },
   now(R) {
@@ -449,7 +453,7 @@ function openSheet(it) {
   document.onkeydown = e => { if (e.key === 'Escape') close(); };
 }
 app.addEventListener('click', e => {
-  const ag = e.target.closest('[data-age]'); if (ag && window.__paint) { selAge = +ag.dataset.age; window.__paint(); const sel = app.querySelector('.years [aria-selected=true]'); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'center' }); return; }
+  const ag = e.target.closest('[data-age]'); if (ag && window.__paint) { selAge = +ag.dataset.age; window.__paint(); return; }
   const el = e.target.closest('[data-info]'); if (!el || !window.__reading) return;
   const [kind, key] = el.dataset.info.split(/:(.*)/s); const it = info(window.__reading, kind, key); if (it) openSheet(it);
 });
