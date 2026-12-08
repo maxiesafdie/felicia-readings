@@ -484,15 +484,28 @@ async function dashboard() {
     <div class="searchrow"><input class="field search" id="q" type="search" placeholder="Search name, place or sign" value="${esc(query)}" aria-label="Search people" autocomplete="off"><button class="btn" id="new">New</button></div>
     <div class="listhead"><p class="small muted" id="count"></p><button class="chip" id="sel" aria-pressed="${selecting}">${selecting ? 'Done' : 'Select for a group reading'}</button></div>
     <ul class="people" id="list"><li class="muted">Loading…</li></ul><div id="selbar"></div>
+    <p class="foot"><button class="linkish" id="csv">Download everyone (CSV)</button></p>
     ${staff.preview ? '' : `<p class="foot">Logged in as ${esc(staff.email)} · <button class="linkish" id="out">Log out</button></p>`}</section>`;
   $('#home').onclick = () => { selecting = false; picked.clear(); go(''); };
   if (!staff.preview) $('#out').onclick = async () => { await S.signOut(); staff = null; people = null; go(''); };
   $('#new').onclick = () => { state = { step: 1, first: '', last: '', date: '', time: '', timeKnown: true, place: null, forStaff: true, consent: true, dpart: null }; render(); };
+  $('#csv').onclick = () => { if (!people) { toast('Still loading'); return; } downloadCsv(people); };
   $('#q').oninput = e => { query = e.target.value; paintList(); };
   $('#sel').onclick = () => { selecting = !selecting; if (!selecting) picked.clear(); $('#sel').setAttribute('aria-pressed', selecting); $('#sel').textContent = selecting ? 'Done' : 'Select for a group reading'; paintList(); };
   const timer = setTimeout(() => { if (!people) $('#list').innerHTML = '<li class="muted">Still loading… check your connection.</li>'; }, 10000);
   try { [people, groups] = await Promise.all([S.list(), S.groups().catch(() => [])]); } catch (e) { clearTimeout(timer); $('#list').innerHTML = `<li class="err">Couldn’t load: ${esc(e.message)}</li>`; return; }
   clearTimeout(timer); paintGroups(); paintList();
+}
+function downloadCsv(list) {
+  const cell = v => { let t = v == null ? '' : String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const head = ['First name', 'Last name', 'Full birth name', 'Birth date', 'Birth time', 'Birth place', 'Country', 'Latitude', 'Longitude', 'Time zone', 'Added', 'Added by'];
+  const rows = list.map(p => [p.first, p.last, p.birthName || '', p.date, p.time ? fmtTime12(p.time) : 'unknown', p.place?.label, p.place?.country, p.place?.lat, p.place?.lon, p.place?.tz,
+    p.createdAt ? String(p.createdAt).slice(0, 10) : '', p.source === 'felicia' ? READER : 'Visitor']);
+  const csv = '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = `readings-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast(`Downloaded ${list.length} ${list.length === 1 ? 'person' : 'people'}`);
 }
 let selecting = false, groups = [];
 const picked = new Set();
