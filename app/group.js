@@ -172,5 +172,50 @@
     compromise: 'Compromise: one of you defines this and the other has just one gate of it. The one with the single gate may feel they have to bend; naming it helps.'
   };
 
-  root.Group = { pair, group, points, ELEMENT_TEXT, CENTER_GROUP, DESIGN_TEXT, AREA, ELEM };
+
+  /* ---------- right now: profections, personal years and shared transits ---------- */
+  const HOUSE_THEME = { 1: 'a fresh start and their own direction', 2: 'money, security and self-worth', 3: 'learning, writing and conversation', 4: 'home, family and roots',
+    5: 'joy, romance and creativity', 6: 'work, health and daily routines', 7: 'partnership and one-to-one relationships', 8: 'depth, intimacy and shared resources',
+    9: 'travel, study and the search for meaning', 10: 'career, calling and public life', 11: 'friends, community and future hopes', 12: 'rest, endings and the inner life' };
+  const PERSONAL = ['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Ascendant', 'Midheaven', 'North Node'];
+  const SLOW = ['Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto', 'North Node'];
+  const SHARED_TONE = {
+    Mars: 'There’s heat in the air for both: good for doing something together, easy to snap at each other.',
+    Jupiter: 'Luck and growth are touching several of you at once. A good season to start something together.',
+    Saturn: 'Several of you are being asked to get serious at the same time. Be patient with each other; everyone is carrying weight.',
+    Uranus: 'Change is hitting more than one of you at once. Expect plans to shift and give each other room to surprise.',
+    Neptune: 'More than one of you is in a dreamy, uncertain stretch. Check in rather than assume; be gentle with decisions.',
+    Pluto: 'Deep change is moving through more than one of you. This can bond you, if you let each other transform.',
+    'North Node': 'A turning point is touching more than one of you. Meetings and choices now can feel fated.'
+  };
+  const plural = (n, one, many) => n === 1 ? one : many;
+  function now(members) {
+    const NUMO = root.Numerology;
+    const people = members.map(m => {
+      const pr = m.R.profection || null, py = NUMO ? NUMO.compute(m.person).personalYear.value : null;
+      const slow = m.R.transits.aspects.filter(a => SLOW.includes(a.transit) && PERSONAL.includes(a.natal)).sort((x, y) => SLOW.indexOf(y.transit) - SLOW.indexOf(x.transit) || x.orb - y.orb);
+      return { name: m.name, year: pr && { house: pr.house, sign: pr.sign, timeLord: pr.timeLord, theme: HOUSE_THEME[pr.house] }, py, big: slow[0] || null, slow };
+    });
+    // shared year themes
+    const byHouse = {}, byLord = {}, byPy = {};
+    for (const p of people) { if (p.year) { (byHouse[p.year.house] = byHouse[p.year.house] || []).push(p.name); (byLord[p.year.timeLord] = byLord[p.year.timeLord] || []).push(p.name); } if (p.py) (byPy[p.py] = byPy[p.py] || []).push(p.name); }
+    const themes = [];
+    for (const [h, ns] of Object.entries(byHouse)) if (ns.length > 1) themes.push(`${list(ns)} ${ns.length === 2 ? 'are both' : 'are all'} in ${E_ord(+h)} house years, so ${HOUSE_THEME[h]} is a shared focus right now.`);
+    for (const [l, ns] of Object.entries(byLord)) if (ns.length > 1) themes.push(`${the(l).replace(/^t/, "T")} rules the year for ${list(ns)}. Whatever ${the(l)} is doing in the sky affects ${ns.length === 2 ? 'both of them' : 'all of them'} at once.`);
+    for (const [n, ns] of Object.entries(byPy)) if (ns.length > 1) themes.push(`${list(ns)} share a personal year ${n} in numerology, so ${ns.length === 2 ? 'they’re' : 'they’re all'} moving through the same chapter.`);
+    // shared transits: one transiting planet touching two or more people
+    const byPlanet = {};
+    people.forEach(p => { const seen = new Set(); for (const a of p.slow) { if (seen.has(a.transit)) continue; seen.add(a.transit); (byPlanet[a.transit] = byPlanet[a.transit] || []).push({ who: p.name, a }); } });
+    const shared = Object.entries(byPlanet).filter(([, xs]) => xs.length > 1).sort((x, y) => SLOW.indexOf(y[0]) - SLOW.indexOf(x[0]))
+      .map(([planet, xs]) => ({ planet, hits: xs, text: SHARED_TONE[planet] }));
+    const timed = people.filter(p => p.year).length;
+    const summary = !timed ? 'Without birth times, yearly themes can’t be worked out, so this view leans on numerology and transits.'
+      : themes.length || shared.length ? `${themes.length ? 'Your timing overlaps' : 'Your yearly themes differ'}${shared.length ? `, and ${shared.length} ${plural(shared.length, 'planet is', 'planets are')} touching more than one of you right now.` : '.'}`
+      : 'Each of you is in a different chapter right now. That’s useful: you can lend each other perspective from outside your own season.';
+    return { people, themes, shared, summary };
+  }
+  const the = n => n === 'Sun' || n === 'Moon' ? 'the ' + n : n;
+  const E_ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+  const list = ns => ns.length < 3 ? ns.join(' and ') : ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1];
+  root.Group = { pair, group, points, now, HOUSE_THEME, ELEMENT_TEXT, CENTER_GROUP, DESIGN_TEXT, AREA, ELEM };
 })(typeof self !== 'undefined' ? self : this);

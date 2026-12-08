@@ -59,7 +59,7 @@ function render() {
   const s = STEPS[state.step];
   if (s === 'welcome') {
     const people = recent.get();
-    frame(`<div class="q">${bowl}<h1>Let’s read your sky.</h1>
+    frame(`<div class="q">${bowl}<h1>Let’s read your blueprint.</h1>
       <p class="muted">Four quick questions, then your chart.</p>
       <div class="row"><button class="btn wide" id="go">Begin</button></div>
       ${people.length ? `<div class="recent"><p class="small muted">Recent on this phone</p>${people.slice(0, 6).map((p, i) => `<button data-i="${i}"><span class="serif">${esc(p.first)} ${esc(p.last)}</span> <span class="small muted">· ${esc(fmtBirth(p.date))}</span></button>`).join('')}</div>` : ''}
@@ -72,9 +72,9 @@ function render() {
     frame(`<div class="q"><h1>${state.editId ? 'Edit details' : state.editMine ? 'Edit your details' : state.forStaff ? 'Who are we reading?' : 'What’s your name?'}</h1>
       <form id="f"><label class="lab" for="first">First name</label><input class="field" id="first" autocomplete="${state.forStaff ? 'off' : 'given-name'}" autocapitalize="words" value="${esc(state.first)}">
       <label class="lab" for="last">Last name</label><input class="field" id="last" autocomplete="${state.forStaff ? 'off' : 'family-name'}" autocapitalize="words" value="${esc(state.last)}">
-      <label class="lab" for="bn">Full birth name</label><input class="field small-field" id="bn" autocomplete="off" autocapitalize="words" placeholder="First Middle Last" value="${esc(state.birthName || '')}" ${state.sameName ? 'disabled' : ''}>
-      <label class="check"><input type="checkbox" id="same" ${state.sameName ? 'checked' : ''}> Same as above</label>
-      <p class="hint">As on ${state.forStaff ? 'their' : 'your'} birth certificate, middle names included. Used for numerology.</p>
+      <div class="bnbox"><label class="lab" for="bn">Full birth name</label><p class="hint bnhint">For this one, use the name exactly as it’s written on ${state.forStaff ? 'their' : 'your'} birth certificate, middle names included. It’s used for numerology.</p>
+      <input class="field small-field" id="bn" autocomplete="off" autocapitalize="words" placeholder="First Middle Last" value="${esc(state.birthName || '')}" ${state.sameName ? 'disabled' : ''}>
+      <label class="check"><input type="checkbox" id="same" ${state.sameName ? 'checked' : ''}> Same as above</label></div>
       <div class="err" id="err"></div><div class="row"><button class="btn wide">Next</button></div></form></div>`, 1);
     $('#first').focus();
     $('#same').onchange = e => { const bn = $('#bn'); bn.disabled = e.target.checked; if (e.target.checked) bn.value = ''; else bn.focus(); };
@@ -484,18 +484,21 @@ async function dashboard() {
   app.innerHTML = `<div class="top dash"><button class="linkish homelink" id="home">← Back to home</button></div><h1 class="dashtitle">${esc(READER)}’s readings</h1>
     <section class="screen">
     ${staff.preview ? `<div class="note">Preview mode: there’s no shared database here, so this list only holds readings made on this device. On the real site, everyone’s readings appear here.</div>` : ''}
-    <div id="groups"></div>
+    <div class="seg" role="tablist" aria-label="Show"><button role="tab" data-d="people" aria-selected="${dtab === 'people'}">Individuals</button><button role="tab" data-d="groups" aria-selected="${dtab === 'groups'}">Groups</button></div>
+    <div id="grp" ${dtab === 'groups' ? '' : 'hidden'}><ul class="people" id="glist"><li class="muted">Loading…</li></ul></div>
+    <div id="ppl" ${dtab === 'people' ? '' : 'hidden'}>
     <div class="searchrow"><input class="field search" id="q" type="search" placeholder="Search name, place or sign" value="${esc(query)}" aria-label="Search people" autocomplete="off"><button class="btn" id="new">New</button></div>
-    <div class="listhead"><p class="small muted" id="count"></p><button class="chip" id="sel" aria-pressed="${selecting}">${selecting ? 'Done' : 'Select for a group reading'}</button></div>
+    <div class="listhead"><p class="small muted" id="count"></p><button class="chip" id="sel" aria-pressed="${selecting}">${selecting ? 'Done' : 'Select'}</button></div>
     <ul class="people" id="list"><li class="muted">Loading…</li></ul><div id="selbar"></div>
-    <p class="foot"><button class="linkish" id="csv">Download everyone (CSV)</button></p>
+    <p class="foot"><button class="linkish" id="csv">Download everyone (CSV)</button></p></div>
     ${staff.preview ? '' : `<p class="foot">Logged in as ${esc(staff.email)} · <button class="linkish" id="out">Log out</button></p>`}</section>`;
   $('#home').onclick = () => { selecting = false; picked.clear(); go(''); };
   if (!staff.preview) $('#out').onclick = async () => { await S.signOut(); staff = null; people = null; go(''); };
   $('#new').onclick = () => { state = { step: 1, first: '', last: '', date: '', time: '', timeKnown: true, place: null, forStaff: true, consent: true, dpart: null }; render(); };
   $('#csv').onclick = () => { if (!people) { toast('Still loading'); return; } downloadCsv(people); };
   $('#q').oninput = e => { query = e.target.value; paintList(); };
-  $('#sel').onclick = () => { selecting = !selecting; if (!selecting) picked.clear(); $('#sel').setAttribute('aria-pressed', selecting); $('#sel').textContent = selecting ? 'Done' : 'Select for a group reading'; paintList(); };
+  $('#sel').onclick = () => { selecting = !selecting; if (!selecting) picked.clear(); $('#sel').setAttribute('aria-pressed', selecting); $('#sel').textContent = selecting ? 'Done' : 'Select'; paintList(); };
+  app.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { dtab = b.dataset.d; app.querySelectorAll('[data-d]').forEach(x => x.setAttribute('aria-selected', x === b)); $('#ppl').hidden = dtab !== 'people'; $('#grp').hidden = dtab !== 'groups'; });
   const timer = setTimeout(() => { if (!people) $('#list').innerHTML = '<li class="muted">Still loading… check your connection.</li>'; }, 10000);
   try { [people, groups] = await Promise.all([S.list(), S.groups().catch(() => [])]); } catch (e) { clearTimeout(timer); $('#list').innerHTML = `<li class="err">Couldn’t load: ${esc(e.message)}</li>`; return; }
   clearTimeout(timer); paintGroups(); paintList();
@@ -511,12 +514,28 @@ function downloadCsv(list) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
   toast(`Downloaded ${list.length} ${list.length === 1 ? 'person' : 'people'}`);
 }
-let selecting = false, groups = [];
+let selecting = false, groups = [], dtab = 'people';
+/* Pull down at the top of the dashboard to reload everyone. */
+async function refreshDash() {
+  try { [people, groups] = await Promise.all([S.list(), S.groups().catch(() => groups)]); paintGroups(); paintList(); toast('Up to date'); }
+  catch (e) { toast(`Couldn’t refresh: ${e.message}`); }
+}
+(() => {
+  let y0 = null, d = 0, busy = false;
+  const bar = () => $('#ptr') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'ptr' }));
+  const on = () => location.hash === '#felicia' && staff && !busy && !document.querySelector('#sheet.open');
+  window.addEventListener('touchstart', e => { y0 = on() && window.scrollY <= 0 ? e.touches[0].clientY : null; d = 0; }, { passive: true });
+  window.addEventListener('touchmove', e => { if (y0 === null) return; d = Math.max(0, e.touches[0].clientY - y0); if (window.scrollY > 0) { d = 0; } const p = bar(); p.className = ''; p.style.height = Math.min(d * 0.5, 64) + 'px'; p.textContent = d > 110 ? 'Let go to refresh' : 'Pull to refresh'; }, { passive: true });
+  window.addEventListener('touchend', async () => { if (y0 === null) return; y0 = null; const p = bar(); p.className = 'go';
+    if (d > 110) { busy = true; p.style.height = '44px'; p.textContent = 'Refreshing…'; await refreshDash(); busy = false; }
+    p.style.height = '0'; d = 0; });
+})();
 const picked = new Set();
 function paintGroups() {
-  const box = $('#groups'); if (!box) return;
-  const live = groups.filter(gr => gr.ids.length >= 2);
-  box.innerHTML = live.length ? `<p class="small muted" style="margin:6px 0 6px">Saved groups</p><div class="gchips">${live.map(gr => `<a class="gchip" href="#g-${esc(gr.id)}"><span class="serif">${esc(gr.name)}</span> <span class="small muted">${gr.ids.length}</span></a>`).join('')}</div>` : '';
+  const box = $('#glist'); if (!box) return;
+  const live = groups.filter(gr => gr.ids.length >= 2), nm = id => { const p = (people || []).find(x => x.id === id); return p ? p.first : null; };
+  box.innerHTML = live.length ? live.map(gr => `<li><a href="#g-${esc(gr.id)}"><span class="pname serif">${esc(gr.name)}</span><span class="psigns">${esc(fmtNames(gr.ids.map(nm).filter(Boolean)))}</span><span class="pmeta">${gr.ids.length} people${gr.createdAt ? ` · saved ${esc(new Date(gr.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}` : ''}</span></a></li>`).join('')
+    : `<li class="empty"><p class="serif">No saved groups yet.</p><p class="muted small">In Individuals, tap Select, pick two or more people and tap Read together. Then save the group to find it here.</p></li>`;
 }
 function paintList() {
   const q = query.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
@@ -538,7 +557,8 @@ function paintSelbar() {
   if (!selecting) { bar.innerHTML = ''; return; }
   const n = picked.size, names = (people || []).filter(p => picked.has(p.id)).map(p => p.first);
   bar.innerHTML = `<div class="selbar"><div class="small">${n ? esc(names.slice(0, 4).join(', ') + (n > 4 ? ` and ${n - 4} more` : '')) : 'Tap people to pick them'}</div>
-    <button class="btn" id="together" ${n >= 2 ? '' : 'disabled'}>Read ${n >= 2 ? n : ''} together</button></div>`;
+    <div class="selbtns"><button class="btn ghost" id="selcsv" ${n ? '' : 'disabled'}>Export${n ? ' ' + n : ''} to CSV</button><button class="btn" id="together" ${n >= 2 ? '' : 'disabled'}>Read ${n >= 2 ? n : ''} together</button></div></div>`;
+  $('#selcsv').onclick = () => { const chosen = (people || []).filter(p => picked.has(p.id)); if (chosen.length) downloadCsv(chosen); };
   $('#together').onclick = () => { try { sessionStorage.setItem('felicia.together', JSON.stringify([...picked])); } catch {} selecting = false; picked.clear(); go('#together'); };
 }
 
@@ -577,12 +597,12 @@ const fmtNames = ns => ns.length < 3 ? ns.join(' and ') : ns.slice(0, -1).join('
 function paintGroup(first) {
   const V = gview, inPair = !!V.pair, P = V.pair, names = V.members.map(m => m.name);
   const title = inPair ? `${P.a.name} & ${P.b.name}` : fmtNames(names);
-  const tabs = inPair ? [['overview', 'Overview'], ['click', 'Click'], ['clash', 'Clash'], ['design', 'Design']] : [['group', 'The group'], ['pairs', 'Pairs']];
+  const tabs = inPair ? [['overview', 'Blueprint'], ['click', 'Click'], ['clash', 'Clash'], ['design', 'Design'], ['now', 'Right now']] : [['group', 'Blueprint'], ['pairs', 'Pairs'], ['now', 'Right now']];
   app.innerHTML = `<div class="top"><button class="back" id="gb" aria-label="Back">←</button><div class="dots"></div><span class="small muted toplabel">Group reading</span></div>
     <section class="screen" ${first ? '' : 'style="animation:none"'}><div class="hero"><h1>${esc(title)}</h1>
     <p class="muted small">${inPair && V.members.length > 2 ? `A pair within ${esc(fmtNames(names))}` : V.shared ? esc(V.shared.name) : V.saved ? `Saved group: ${esc(V.saved.name)}` : `${V.members.length} people`}</p></div>
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-gt="${k}" aria-selected="${V.tab === k}">${l}</button>`).join('')}</div>
-    <div id="gpane">${inPair ? PAIR_PANES[V.tab](P) : GROUP_PANES[V.tab](V.G)}</div>
+    <div id="gpane">${V.tab === 'now' ? nowPane(inPair ? [P.a, P.b] : V.members) : inPair ? PAIR_PANES[V.tab](P) : GROUP_PANES[V.tab](V.G)}</div>
     ${V.shared ? `<div class="row"><button class="btn wide" id="own">Get your own reading</button></div>` : V.members.length > 2 && inPair ? '' : `<div class="card staff" id="gsave">${V.saved ? `<p class="small muted" style="margin:0">Saved as “${esc(V.saved.name)}”.</p><div class="srow"><button class="btn ghost" id="gsh">Share group reading</button><button class="linkish" id="dg">Delete this group</button></div><div id="gshout"></div>` :
       `<label class="lab" for="gname" style="margin-top:0">Save this group to reopen or share it</label><div class="sharelink"><input class="field" id="gname" placeholder="e.g. Sunday circle" maxlength="60"><button class="btn" id="gs">Save</button></div>`}</div>`}
     <p class="foot">Cross-chart aspects use wider orbs for the Sun and Moon (7°) than other planets (5°). Harmony and friction are relative, not a verdict: friction is often where attraction and growth live.</p></section>`;
@@ -600,6 +620,17 @@ function paintGroup(first) {
     try { const id = await S.saveGroup(name, V.ids); groups = await S.groups().catch(() => groups); toast('Group saved'); go('#g-' + id); } catch (e) { gs.disabled = false; toast(`Couldn’t save: ${e.message}`); } };
   const dg = $('#dg'); if (dg) dg.onclick = () => { dg.outerHTML = `<span class="small">Delete the group? People stay.</span> <button class="linkish" id="dgy">Delete</button>`;
     $('#dgy').onclick = async () => { try { await S.deleteGroup(V.saved.id); groups = groups.filter(x => x.id !== V.saved.id); toast('Group deleted'); go('#felicia'); } catch (e) { toast(e.message); } }; };
+}
+const the_ = n => ['Sun', 'Moon', 'North Node'].includes(n) ? 'the ' + n : n;
+function nowPane(members) {
+  const N = GR.now(members), today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const hit = (who, a) => `${esc(the_(a.transit).replace(/^t/, 'T'))} ${T.TRANSIT_ASPECT[a.type]} ${esc(who)}’s ${a.natal}${spanLine(a)}`;
+  return `<p class="tapnote">Timing for ${today}: yearly themes (profections), personal year numbers and the planets moving over each chart now.</p>
+    <div class="card"><p>${esc(N.summary)}</p></div>
+    <h3>Where each of you is this year</h3><ul class="list">${N.people.map(p => `<li><b>${esc(p.name)}</b>${p.year ? ` · ${ord(p.year.house)} house year in ${p.year.sign}, ruled by ${esc(the_(p.year.timeLord))}` : ' · birth time unknown, so no yearly theme'}${p.py ? ` · personal year ${p.py}` : ''}${p.year ? `<br><span class="small">Focus: ${esc(p.year.theme)}.</span>` : ''}</li>`).join('')}</ul>
+    ${N.themes.length ? `<h3>What you share right now</h3><ul class="list">${N.themes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    ${N.shared.length ? `<h3>Planets touching more than one of you</h3>${N.shared.map(x => `<div class="card"><p class="serif" style="font-size:19px;margin:0 0 4px">${g(x.planet)} ${esc(x.planet)}</p><p class="small muted">${esc(x.text)}</p><ul class="list">${x.hits.map(h => `<li>${hit(h.who, h.a)}</li>`).join('')}</ul></div>`).join('')}` : ''}
+    <h3>Each person’s biggest transit</h3><ul class="list">${N.people.map(p => `<li>${p.big ? hit(p.name, p.big) : `<b>${esc(p.name)}</b>: no slow planets in close contact right now, a steadier stretch.`}</li>`).join('')}</ul>`;
 }
 const aspLine = (a, i) => `<li data-ginfo="asp:${i}"><b>${esc(a.aWho)}’s ${a.a}</b> ${a.type} <b>${esc(a.bWho)}’s ${a.b}</b><br><span class="small">${esc(a.text)}</span></li>`;
 const PAIR_PANES = {
