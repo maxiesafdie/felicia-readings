@@ -1,0 +1,12 @@
+{
+  "name": "felicia-readings",
+  "private": true,
+  "description": "Phone-first astrology and Human Design readings with a private reader dashboard.",
+  "scripts": {
+    "test": "node tests/reference-charts.js && node tests/reading-text.js && node tests/group-text.js && node tests/numerology.js"
+  },
+  "devDependencies": {
+    "astronomy-engine": "2.1.19",
+    "@supabase/supabase-js": "2.120.0"
+  }
+}
