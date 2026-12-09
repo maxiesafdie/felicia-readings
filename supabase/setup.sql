@@ -12,7 +12,7 @@ create table if not exists public.staff (
 
 create or replace function public.staff_role() returns text
 language sql stable security definer set search_path = public as $$
-  select role from public.staff where lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')) limit 1;
+  select role from public.staff where lower(trim(email)) = lower(trim(coalesce(auth.jwt() ->> 'email', ''))) limit 1;
 $$;
 create or replace function public.is_staff() returns boolean
 language sql stable security definer set search_path = public as $$
